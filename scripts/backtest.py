@@ -1,9 +1,14 @@
 """Does the composite score predict forward returns?
 
-    python scripts/backtest.py --results-dir output --horizons 30,90,180
+    python scripts/backtest.py [--results-dir DIR] [--horizons 30,90,180]
 
-Reads every `results_<date>.json` snapshot, and for each one whose
-`snapshot + horizon` is in the past, measures what actually happened next.
+Reads every daily snapshot, and for each one whose `snapshot + horizon` is
+covered by published rates, measures what actually happened next.
+
+Snapshots come from the daily check's history, `~/CurrencyScreener/history/
+<date>/results.json`, unless `--results-dir` names another folder. A checkout
+of the `data/snapshots` branch has the same layout; a build's `output/`, with
+its `results_<date>.json` files, also works.
 
 **Total return, not spot return.** The correct measure for a currency
 position is the spot move *plus* the carry earned while holding it. A
@@ -34,6 +39,7 @@ from datetime import date, timedelta
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from data import currency_meta, ecb_client
+from scripts.archive_snapshots import DEFAULT_HOME
 
 DEFAULT_HORIZONS = (30, 90, 180)
 MIN_ROWS_FOR_QUARTILES = 8
@@ -52,17 +58,26 @@ SIGNALS = [
 
 
 def load_snapshots(results_dir):
-    out = []
-    for path in sorted(glob.glob(os.path.join(results_dir, 'results_*.json'))):
+    """[(date, payload, path)], oldest first, one per date.
+
+    Reads both layouts: `<date>/results.json` and `results_<date>.json`. A
+    date present in both counts once, so it cannot be weighted double.
+    """
+    paths = (glob.glob(os.path.join(results_dir, 'results_*.json'))
+             + glob.glob(os.path.join(results_dir, '????-??-??',
+                                      'results.json')))
+    out = {}
+    for path in sorted(paths):
         try:
             with open(path, encoding='utf-8') as f:
                 payload = json.load(f)
             stamp = payload.get('date')
             if stamp:
-                out.append((date.fromisoformat(stamp), payload, path))
+                day = date.fromisoformat(stamp)
+                out.setdefault(day, (day, payload, path))
         except (ValueError, OSError):
             continue
-    return out
+    return [out[d] for d in sorted(out)]
 
 
 def _rate_on_or_before(series_map, target):
@@ -130,15 +145,20 @@ def spearman(pairs):
 
 
 def analyze(snapshots, spot_hist, horizon):
-    """Collect (signal, forward_return) pairs across every usable snapshot."""
-    today = date.today()
+    """Collect (signal, forward_return) pairs across every usable snapshot.
+
+    A window must end on or before the newest rate, not merely before today:
+    `cache.fetch` can serve an old series when the ECB is unreachable, and the
+    end rate would then silently be one from inside the window.
+    """
+    newest = max((s[-1][0] for s in spot_hist.values() if s), default='')
     by_signal = {k: [] for k, _ in SIGNALS}
     by_rating = {}
     used = 0
 
     for snap_date, payload, _path in snapshots:
         end = snap_date + timedelta(days=horizon)
-        if end > today:
+        if end.isoformat() > newest:
             continue
         used += 1
         for r in payload.get('results', []):
@@ -159,19 +179,24 @@ def analyze(snapshots, spot_hist, horizon):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--results-dir', default='output')
+    ap.add_argument('--results-dir', default=os.path.join(
+                        os.environ.get('CURRENCY_CHECK_HOME', DEFAULT_HOME),
+                        'history'),
+                    help='folder of snapshots (default: the daily check\'s '
+                         'history)')
     ap.add_argument('--horizons', default=','.join(map(str, DEFAULT_HORIZONS)))
     args = ap.parse_args(argv)
 
     horizons = [int(h) for h in args.horizons.split(',') if h.strip()]
     snapshots = load_snapshots(args.results_dir)
     if not snapshots:
-        print('No results_*.json snapshots in %s' % args.results_dir,
+        print('No snapshots in %s' % args.results_dir,
               file=sys.stderr)
         return 2
 
-    print('Loaded %d snapshot(s): %s to %s'
-          % (len(snapshots), snapshots[0][0], snapshots[-1][0]))
+    print('Loaded %d snapshot(s) from %s: %s to %s'
+          % (len(snapshots), args.results_dir, snapshots[0][0],
+             snapshots[-1][0]))
 
     per_eur = ecb_client.fetch_reference_rates()
     if not per_eur:
