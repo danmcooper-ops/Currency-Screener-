@@ -1,0 +1,17 @@
+{
+ "run_date": "2026-12-01",
+ "staged_at": "2026-12-01T22:07:11+00:00",
+ "report": null,
+ "results": "results.json",
+ "count": 30,
+ "provenance": {
+  "schema_version": 1,
+  "run_date": "2026-12-01",
+  "generated_at": "2026-12-01T22:07:11+00:00",
+  "python": "3.13.15",
+  "currencies": 30,
+  "stale_slots": 0,
+  "event_counts": {}
+ },
+ "source": "stock-analysis-model currencies/ nightly build; GitHub Actions published nothing for this day"
+}
