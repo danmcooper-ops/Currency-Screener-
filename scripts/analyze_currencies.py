@@ -122,10 +122,6 @@ def main(argv=None):
     ap.add_argument('--macro-ttl', type=float, default=wb.DEFAULT_TTL_DAYS)
     args = ap.parse_args(argv)
 
-    run_date = date.today()
-    prov = provenance.ProvenanceRecorder(run_date)
-    print('Currency screener — run %s' % run_date)
-
     print('  [1/4] ECB daily reference rates...')
     meta = {}
     per_eur = ecb_client.fetch_reference_rates(meta=meta)
@@ -134,6 +130,14 @@ def main(argv=None):
               'Spot history is the spine of the model; aborting.',
               file=sys.stderr)
         return 2
+
+    # A run is dated by the rates it scores, not by the clock. Actions runs in
+    # UTC and often hours late, so date.today() stamped an evening build with
+    # the next day's date, and the daily check then took it for that day's.
+    run_date = date.fromisoformat(max(per_eur.get('USD') or
+                                      {d for s in per_eur.values() for d in s}))
+    prov = provenance.ProvenanceRecorder(run_date)
+    print('Currency screener — rates of %s' % run_date)
     spot_hist = ecb_client.build_usd_histories(per_eur, prov=prov)
     print('        %d currencies, %d daily observations each'
           % (len(spot_hist), max((len(s) for s in spot_hist.values()), default=0)))

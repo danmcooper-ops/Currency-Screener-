@@ -52,11 +52,16 @@ before writing them: report that with the tail of today's log and stop.
 
 `result` is one of:
 - **OK** — today's build is live. Summarise the report (below).
-- **SKIPPED** — the ECB published no rates today (TARGET holiday), so the
-  build gate correctly skipped. One line; not an error.
-- **LATE** — the site still shows an earlier date after 110 minutes and the
-  build has not failed. Say what the report says about today's workflow
-  runs (none started yet / queued / running).
+- **SKIPPED** — the ECB published no rates today (TARGET holiday) and the
+  site already has its newest ones. One line; not an error.
+- **LATE** — the site still lacks the ECB's newest rates after 110 minutes
+  and the build has not failed. Say which date it shows and what the report
+  says about today's workflow runs (none started yet / queued / running). If
+  the report has rating changes, they belong to an earlier build that landed
+  after its own day's check: summarise them under that date.
+- **ECB-UNREACHABLE** — the Mac could not fetch the ECB's rates, so it cannot
+  tell whether the site is current. Lead with it and quote the error; this is
+  never a holiday.
 - **FAILED** — today's scheduled build finished without success and nothing
   is still running. Lead with it and give the run URL from the report.
 - **SITE-WRONG** — the page is missing (404) or README-sized (~16 KB):
