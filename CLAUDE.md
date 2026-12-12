@@ -41,6 +41,11 @@ means something different in the scoring layer.
 **Never cache a failure.** `cache.py` writes only on successful parse. A
 transient 502 must not become "this indicator has no data" for 30 days.
 
+**Date a build by its rates, never by the clock.** `run_date` is the newest
+ECB observation scored. Actions runs in UTC and hours late, so anything that
+asks "is it today?" eventually skips or mislabels a day; the build gate and
+the daily check compare `run_date` with the ECB's newest date instead.
+
 **Intersect dates before computing any spread or return.** FX legs have
 different national holiday calendars. `ecb_client.to_usd_series` is the
 reference implementation.
@@ -84,7 +89,7 @@ denominator. If you add an `applicable` predicate, it must tolerate a bare
 ## Testing
 
 ```bash
-python -m pytest -q          # 154 offline tests, no network, <1s
+python -m pytest -q          # 168 offline tests, no network, <1s
 python -m pytest -m live -q  # 10 tests against real endpoints
 ```
 

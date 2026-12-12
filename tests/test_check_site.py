@@ -116,26 +116,83 @@ def test_runs_today_uses_the_new_york_date():
     assert len(cs.runs_today(runs, '2026-10-15')) == 2
 
 
-def test_not_landed_skipped_when_ecb_published_nothing():
+FAILED_RUN = _run('x', conclusion='failure')
+D, PREV = '2026-12-11', '2026-12-10'
+
+
+def test_site_current_compares_with_the_newest_rates():
+    assert cs.site_current(D, D, D)
+    assert cs.site_current(PREV, PREV, D)          # holiday, nothing newer
+    assert not cs.site_current(PREV, D, D)
+    assert not cs.site_current(None, D, D)
+    assert cs.site_current(D, None, D)             # ECB down, but dated today
+    assert not cs.site_current(PREV, None, D)
+
+
+def test_skipped_only_when_the_site_has_the_newest_rates():
     """A TARGET holiday is a correct skip even if a run failed."""
-    assert cs.not_landed_status(False, [_run('x', conclusion='failure')]) \
-        == 'SKIPPED'
+    assert cs.build_status(True, PREV, D, [FAILED_RUN]) == 'SKIPPED'
+    assert cs.build_status(True, D, D, []) == 'OK'
+    # Nothing published today, but an earlier day never reached the site.
+    assert cs.build_status(False, PREV, D, []) == 'LATE'
 
 
-def test_not_landed_failed_only_when_nothing_is_still_going():
-    failed = _run('x', conclusion='failure')
-    assert cs.not_landed_status(True, [failed]) == 'FAILED'
-    assert cs.not_landed_status(True, [failed, _run('y', status='queued',
-                                                    conclusion=None)]) == 'LATE'
+def test_failed_only_when_nothing_is_still_going():
+    assert cs.build_status(False, D, D, [FAILED_RUN]) == 'FAILED'
+    assert cs.build_status(False, D, D, [FAILED_RUN, _run(
+        'y', status='queued', conclusion=None)]) == 'LATE'
 
 
 @pytest.mark.parametrize('runs', [[], [_run('x', status='in_progress',
                                             conclusion=None)],
                                   [_run('x')]])
-def test_not_landed_otherwise_late(runs):
+def test_otherwise_late_or_unreachable(runs):
     """No run yet (GitHub starts crons hours late), running, or gated."""
-    assert cs.not_landed_status(True, runs) == 'LATE'
-    assert cs.not_landed_status(None, runs) == 'LATE'
+    assert cs.build_status(False, D, D, runs) == 'LATE'
+    assert cs.build_status(False, None, D, runs) == 'ECB-UNREACHABLE'
+
+
+@pytest.fixture
+def check(monkeypatch, tmp_path):
+    """Run main() once against a stubbed site; (exit code, result, report)."""
+    def _check(site_date, ecb):
+        payload = _payload(JPY=('LONG', 60, 90.0))
+        bodies = {'manifest.json': {'run_date': site_date,
+                                    'provenance': {'stale_slots': 0}},
+                  'results.json': payload}
+        monkeypatch.setattr(cs, 'get_json', lambda url: (
+            200, bodies[url.rsplit('/', 1)[1]]))
+        monkeypatch.setattr(cs, 'http_get', lambda url: (200, b'x' * 683_000))
+        monkeypatch.setattr(cs, 'scheduled_runs', lambda slug: [])
+        monkeypatch.setattr(cs, 'seed_from_pages_live', lambda *a: None)
+        monkeypatch.setattr(cs, 'ecb_check', lambda: ecb)
+        code = cs.main(['--home', str(tmp_path), '--today', D,
+                        '--wait-min', '0'])
+        status = json.loads((tmp_path / 'status.json').read_text())
+        return code, status['result'], (tmp_path / 'report.md').read_text()
+    return _check
+
+
+def test_unreachable_ecb_is_reported_not_skipped(check):
+    code, result, report = check(PREV, (None, 'ECB unreachable: bad cert'))
+    assert (code, result) == (1, 'ECB-UNREACHABLE')
+    assert 'bad cert' in report
+
+
+def test_a_build_that_landed_overnight_is_archived_by_the_next_check(
+        check, tmp_path):
+    code, result, report = check(PREV, (D, None))
+    assert (code, result) == (1, 'LATE')
+    assert (tmp_path / 'history' / PREV / 'results.json').is_file()
+    assert not (tmp_path / 'history' / D).exists()
+    assert 'JPY Valuation' in report
+    # Already archived: the next look is brief.
+    assert 'JPY Valuation' not in check(PREV, (D, None))[2]
+
+
+def test_todays_build_is_ok_and_archived_under_its_date(check, tmp_path):
+    assert check(D, (D, None))[:2] == (0, 'OK')
+    assert (tmp_path / 'history' / D / 'results.json').is_file()
 
 
 def test_worst_status_wins():

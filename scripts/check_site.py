@@ -18,17 +18,22 @@ base URL comes from `git remote get-url origin` (`--site` overrides).
 
 **It waits instead of assuming.** GitHub starts scheduled runs hours late
 (2h45m on 2026-10-15), so a check at a fixed time saw yesterday's site and
-called the build failed. This polls `manifest.json` until its `run_date` is
-today or `--wait-min` runs out. If it never lands it says why: the ECB
-published nothing today (a correct skip — `should_build.ecb_freshness`, the
-same question the build gate asks), today's scheduled run failed, or it is
-still queued/running (late).
+called the build failed. This polls `manifest.json` until its `run_date` —
+the date of the ECB rates that build scored — matches the newest rates the
+ECB has published, or `--wait-min` runs out. If it never does it says why:
+the last scheduled run failed, it is still to come (late), or the ECB could
+not be reached, so there is no telling what the site should show.
+
+A build that lands after the check has given up is archived and reported by
+the next check, so a late night costs a delay rather than a missing day.
 
 Statuses, most severe first: SITE-WRONG (404, or a ~16 KB README instead of
 the ~680 KB report), JPY-INVERTED (the REER sign convention has flipped —
-see CLAUDE.md, "The sanity check"), FAILED, LATE, SKIPPED, OK. Exit 0 for
-OK and SKIPPED, 1 otherwise. Never rebuilds or publishes: the github-pages
-environment only accepts deployments from Actions on the default branch.
+see CLAUDE.md, "The sanity check"), FAILED, ECB-UNREACHABLE, LATE, SKIPPED
+(the ECB published nothing today and the site has its newest rates), OK. Exit
+0 for OK and SKIPPED, 1 otherwise. Never rebuilds or publishes: the
+github-pages environment only accepts deployments from Actions on the default
+branch.
 
 Stdlib only, like the rest of the project; network failures degrade to a
 status, never a traceback.
@@ -66,7 +71,8 @@ JPY_VALUATION_FLOOR = 50.0
 
 HISTORY_KEEP_DAYS = 400
 
-STATUS_ORDER = ('SITE-WRONG', 'JPY-INVERTED', 'FAILED', 'LATE', 'SKIPPED', 'OK')
+STATUS_ORDER = ('SITE-WRONG', 'JPY-INVERTED', 'FAILED', 'ECB-UNREACHABLE',
+                'LATE', 'SKIPPED', 'OK')
 OK_STATUSES = ('OK', 'SKIPPED')
 
 
@@ -175,22 +181,28 @@ def runs_today(runs, today):
     return out
 
 
-def not_landed_status(ecb_proceed, todays_runs):
-    """Why today's build is not on the site: SKIPPED, FAILED or LATE.
+def site_current(site_date, newest, today):
+    """Does the site show the newest rates? `newest` None: ECB unreachable,
+    so only a build dated today is certain to be current."""
+    return bool(site_date) and site_date >= (newest or today)
 
-    `ecb_proceed` False means the ECB published nothing today, so the build
-    gate skipped correctly. Otherwise a finished non-success run with nothing
-    still going is FAILED; anything else (no run yet, queued, running, or a
-    green run whose gate skipped for another reason) is LATE.
+
+def build_status(current, newest, today, todays_runs):
+    """SKIPPED or OK when the site is current, else why it is not.
+
+    A finished non-success run with nothing still going is FAILED. Otherwise
+    an unknown `newest` is ECB-UNREACHABLE: never SKIPPED, because a failed
+    request is not evidence that the ECB published nothing. Anything else (no
+    run yet, queued, running, or gated) is LATE.
     """
-    if ecb_proceed is False:
-        return 'SKIPPED'
+    if current:
+        return 'SKIPPED' if newest and newest < today else 'OK'
     pending = [r for r in todays_runs if r.get('status') != 'completed']
     failed = [r for r in todays_runs if r.get('status') == 'completed'
               and r.get('conclusion') not in ('success', 'skipped', None)]
     if failed and not pending:
         return 'FAILED'
-    return 'LATE'
+    return 'LATE' if newest else 'ECB-UNREACHABLE'
 
 
 def worst(statuses):
@@ -203,7 +215,8 @@ def render_report(ctx):
          '**Result: %s** — %s' % (ctx['status'], ctx['reason']), '']
     d = ctx.get('diff')
     if d is not None:
-        L.append('## Rating changes vs %s' % ctx['prev_date'])
+        L.append('## Rating changes, %s vs %s' % (
+            ctx.get('site_run_date') or ctx['today'], ctx['prev_date']))
         if d['changes']:
             for c in d['changes']:
                 L.append('- %s: %s -> %s (composite %s -> %s)'
@@ -294,11 +307,11 @@ def scheduled_runs(slug):
     return (data or {}).get('workflow_runs') or []
 
 
-def ecb_check(today):
-    """should_build's freshness question. None if it could not be asked."""
+def ecb_check():
+    """should_build's (newest ECB date, None), or (None, why not)."""
     try:
-        from scripts.should_build import ecb_freshness
-        return ecb_freshness(today)
+        from scripts.should_build import newest_ecb_date
+        return newest_ecb_date()
     except Exception as e:  # never let the diagnosis crash the report
         return None, 'ECB check failed: %s' % e
 
@@ -367,20 +380,20 @@ def main(argv=None):
     os.makedirs(history, exist_ok=True)
 
     deadline = time.monotonic() + args.wait_min * 60
-    ecb = None
+    newest, ecb_error = None, None
     while True:
+        if newest is None:  # retried each poll: an outage may clear
+            newest, ecb_error = ecb_check()
         m_status, manifest = get_json(site + 'manifest.json')
-        landed = (manifest or {}).get('run_date') == today
-        if landed or m_status == 404:
-            break
-        if ecb is None:
-            ecb = ecb_check(today)
-            if ecb[0] is False:
-                break  # nothing new to publish today; no point waiting
-        if time.monotonic() >= deadline:
+        site_date = (manifest or {}).get('run_date')
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(site_date)):
+            site_date = None  # it names a history folder below
+        current = site_current(site_date, newest, today)
+        if current or m_status == 404 or time.monotonic() >= deadline:
             break
         print('check_site: site shows %s, waiting for %s'
-              % ((manifest or {}).get('run_date'), today), flush=True)
+              % (site_date, newest or '%s (%s)' % (today, ecb_error)),
+              flush=True)
         time.sleep(args.poll_min * 60)
 
     page_status, body = http_get(site)
@@ -389,7 +402,7 @@ def main(argv=None):
 
     ctx = {'today': today, 'site': site, 'page_status': page_status,
            'page_size': len(body), 'page_kind': page_kind, 'runs': runs,
-           'site_run_date': (manifest or {}).get('run_date'),
+           'site_run_date': site_date,
            'results': None, 'issues': []}
     statuses, reasons = [], []
 
@@ -405,16 +418,36 @@ def main(argv=None):
                              '%d-%d' % (len(body), PAGE_MIN_BYTES,
                                         PAGE_MAX_BYTES))
 
-    if landed:
+    if m_status != 404:
+        st = build_status(current, newest, today, runs)
+        statuses.append(st)
+        reasons.append({
+            'OK': 'today\'s build is live',
+            'SKIPPED': 'no build due: the ECB published nothing today and the '
+                       'site has its newest rates (%s)' % newest,
+            'FAILED': 'today\'s scheduled build failed and nothing is '
+                      'still running',
+            'ECB-UNREACHABLE': 'cannot tell whether the site is current; it '
+                               'shows %s (%s)' % (site_date, ecb_error),
+            'LATE': 'site still shows %s, not %s, after waiting %g min (%s)' % (
+                site_date, newest, args.wait_min,
+                'no scheduled run started today yet' if not runs
+                else 'run queued, running, or skipped by the gate'),
+        }[st])
+
+    # Report today's build, or an earlier one no check has archived yet
+    # because it landed after that day's check gave up.
+    if site_date and (site_date == today or not os.path.isfile(
+            os.path.join(history, site_date, 'results.json'))):
         _, results = get_json(site + 'results.json')
         if results is None:
             statuses.append('SITE-WRONG')
-            reasons.append('manifest is current but results.json is unreadable')
+            reasons.append('manifest is readable but results.json is not')
         else:
-            if previous_day(history, today) is None:
-                seed_from_pages_live(history, today)
-            prev_date = previous_day(history, today)
-            archive(history, today, results, manifest)
+            if previous_day(history, site_date) is None:
+                seed_from_pages_live(history, site_date)
+            prev_date = previous_day(history, site_date)
+            archive(history, site_date, results, manifest)
             prune(history, today)
             ctx.update(results=results, top=top_n(results),
                        jpy=jpy_valuation(results), prev_date=prev_date,
@@ -425,22 +458,6 @@ def main(argv=None):
             if ctx['jpy'][1]:
                 statuses.append('JPY-INVERTED')
                 reasons.append('JPY Valuation %.1f' % ctx['jpy'][0])
-            statuses.append('OK')
-            reasons.append('today\'s build is live')
-    elif m_status != 404:
-        if ecb is None:
-            ecb = ecb_check(today)
-        st = not_landed_status(ecb[0], runs)
-        statuses.append(st)
-        reasons.append({
-            'SKIPPED': 'no build due: %s' % ecb[1],
-            'FAILED': 'today\'s scheduled build failed and nothing is '
-                      'still running',
-            'LATE': 'site still shows %s after waiting %g min (%s)' % (
-                ctx['site_run_date'], args.wait_min,
-                'no scheduled run started today yet' if not runs
-                else 'run queued, running, or skipped by the gate'),
-        }[st])
 
     ctx['status'] = worst(statuses)
     ctx['reason'] = '; '.join(reasons)

@@ -9,9 +9,11 @@
 #   - a python3 >= 3.11 first on PATH. Neither launchd nor the Claude app
 #     sources a shell profile, and macOS's /usr/bin/python3 may be older.
 #     check_site.py is stdlib only, so there is no venv to build.
-#   - a CA bundle. The python.org build has none of its own and fails HTTPS
-#     verification; certifi's is used when installed, else macOS's
-#     /etc/ssl/cert.pem.
+#   - a CA bundle, only if the chosen Python has none of its own (the
+#     python.org build): certifi's when installed, else /etc/ssl/cert.pem.
+#     A Python that has one keeps it. Apple's file lacks the Sectigo root the
+#     ECB's certificate chains to, so forcing it on Homebrew's Python made
+#     every ECB request fail.
 #   - one folder, ~/CurrencyScreener, holding everything the check keeps:
 #     report.md, status.json, history/<date>/ snapshots and logs/. It is
 #     outside the repo (survives a re-clone), off iCloud (~/Documents and
@@ -83,7 +85,8 @@ pick_python() {
 PY3="$(pick_python)" || { echo "mac_run: no python3 >= 3.11 found (set PYTHON3=/path/to/python3)" >&2; exit 1; }
 export PATH="$(dirname "$PY3"):/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-if [ -z "${SSL_CERT_FILE:-}" ]; then
+if [ -z "${SSL_CERT_FILE:-}" ] &&
+   ! "$PY3" -c 'import ssl, sys; sys.exit(not ssl.get_default_verify_paths().cafile)'; then
   SSL_CERT_FILE="$("$PY3" -c 'import certifi; print(certifi.where())' 2>/dev/null)" || SSL_CERT_FILE=""
   [ -n "$SSL_CERT_FILE" ] || { [ -f /etc/ssl/cert.pem ] && SSL_CERT_FILE=/etc/ssl/cert.pem; }
 fi

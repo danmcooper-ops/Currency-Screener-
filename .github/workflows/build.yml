@@ -18,10 +18,10 @@ on:
     #
     # Cron here is fixed-UTC, and 17:00 New York is 21:00 UTC under EDT but
     # 22:00 UTC under EST. Both are registered; scripts/should_build.py
-    # discards any run starting before 17:00 local, and any run after one
-    # has already published today, so neither cron needs editing at the DST
-    # boundaries. GitHub often starts these hours late — the gate tolerates
-    # that rather than dropping late runs.
+    # discards the one that lands at 16:00 local, and any run that finds no
+    # ECB rates newer than the published ones, so neither cron needs editing
+    # at the DST boundaries. GitHub often starts these hours late, sometimes
+    # the next morning — a late run still publishes whatever is missing.
     #
     # Day-of-week is evaluated in UTC, but at 21-22 UTC the New York date is
     # the same calendar day, so 1-5 really does mean Mon-Fri locally.
@@ -78,21 +78,22 @@ jobs:
           key: api-cache-${{ github.run_id }}
           restore-keys: api-cache-
 
-      # Scheduled runs only: drop the wrong-DST cron, and skip days the ECB
-      # published nothing (TARGET holiday, weekend, or an outage). Manual and
+      # Scheduled runs only: drop the wrong-DST cron, and skip when the ECB
+      # has nothing newer than the site (holiday, second cron, outage). Manual and
       # push-triggered runs always build. A skip is not a failure, so this
       # gates the later steps rather than exiting non-zero.
       - id: gate
         name: Should this run build?
         run: |
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            # Last publish time from the pages-live mirror. Empty if the
-            # branch does not exist or the fetch fails, which the gate
-            # treats as "not built today".
-            last_built="$(git fetch --quiet --depth=1 origin pages-live 2>/dev/null \
-              && git log -1 --format=%ct FETCH_HEAD || true)"
+            # The last publish's manifest, from the pages-live mirror. Empty
+            # if the branch does not exist or the fetch fails, which the gate
+            # treats as "nothing published yet" and builds.
+            published="$RUNNER_TEMP/published.json"
+            git fetch --quiet --depth=1 origin pages-live 2>/dev/null \
+              && git show FETCH_HEAD:docs/manifest.json > "$published" || true
             python scripts/should_build.py --tz America/New_York --hour 17 \
-              --last-built "$last_built"
+              --published "$published"
           else
             echo "proceed=true" >> "$GITHUB_OUTPUT"
             echo "reason=${{ github.event_name }} trigger — always builds" >> "$GITHUB_OUTPUT"

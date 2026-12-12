@@ -178,20 +178,21 @@ cron, which can express neither:
 
 **Daylight saving.** 17:00 New York is 21:00 UTC under EDT and 22:00 UTC under
 EST, and GitHub cron is fixed-UTC. Both crons are registered and the gate
-discards any run that starts before 17:00 local, or after the site has already
-been published that day (read from the `pages-live` commit time), so exactly
-one builds in either half of the year with no seasonal editing. The hour is a
-floor rather than a window because GitHub often starts scheduled runs hours
-late; requiring the target hour exactly silently stopped every build from
-2026-08-26.
+discards the one that starts in the hour before 17:00 local, so exactly one
+builds in either half of the year with no seasonal editing.
 
-**Bank holidays.** Instead of a hard-coded calendar — which would need annual
-maintenance and would encode one country's answer to a question about global
-data — the gate asks whether the ECB actually published today's reference
-rates. No new observation means nothing new to score, so the run is skipped.
-That covers TARGET holidays, weekends and outages with one rule, and it fails
-in the safe direction: rebuilding on a stale day would republish yesterday's
-rates stamped with today's date.
+**Late runs and bank holidays.** The gate asks one question: does the ECB have
+rates newer than the ones on the site? It compares the newest observation with
+the `run_date` in the `pages-live` manifest. Nothing newer means nothing to
+score, which covers TARGET holidays, weekends, the second cron and outages
+without a holiday calendar. It does not ask whether the rates are *today's*,
+because GitHub starts scheduled runs hours late, sometimes the next morning.
+Two earlier gates that did were each fooled into skipping every run while
+showing green: one required the 17:00 hour exactly (from 2026-08-26), the next
+required a start after 17:00 with same-day rates (December 2026).
+
+A build is dated by the rates it scores, never by the clock, so a late run
+publishes the missing day under its own date.
 
 A skipped run is a green run with a notice, not a failure. Missing a day costs
 nothing — every build regenerates from full history, so the next run is
@@ -200,8 +201,8 @@ identical to the one that would have happened.
 The same job also force-pushes a single-commit `pages-live` branch holding
 `docs/`. That is **a fallback, not the mechanism**: it lets Pages serve the
 site through Settings → Pages → "Deploy from a branch" (`pages-live` / `docs`)
-with no Actions run at all. The only thing the workflow reads from it is its
-commit time, for the once-a-day check above.
+with no Actions run at all. The only thing the workflow reads from it is the
+manifest's `run_date`, for the check above.
 
 > An earlier version split this across two workflows, with `deploy-pages.yml`
 > triggering on pushes to `pages-live`. That could never have fired:
@@ -223,10 +224,12 @@ app scheduled task (`the-daily-currency-check`, weekdays 18:55 New York)
 following `scheduled-tasks/daily-check/SKILL.md`, which launches
 `scheduled-tasks/daily-check/mac_run.sh` → `scripts/check_site.py`.
 
-The check waits (up to 110 minutes) for `manifest.json` to show today's
-date, because GitHub starts the scheduled build 2–3 hours late. If it never
-does, it says why: the ECB published nothing today (a correct skip, the same
-question `should_build.py` asks), today's run failed, or it is still late.
+The check waits (up to 110 minutes) for `manifest.json` to show the newest
+rates the ECB has published, because GitHub starts the scheduled build hours
+late. If it never does, it says why: today's run failed, it is still late, or
+the ECB could not be reached. Only when the ECB published nothing today *and*
+the site has its newest rates is the day a correct skip. A build that lands
+after the check gives up is archived and reported by the next one.
 It derives the site URL from the git remote — the cloud routine it replaced
 hard-coded the pre-rename `Currency-Arbitrage-` URL and reported a healthy
 site as a 404. Everything the check keeps lives in one Finder-visible folder,
