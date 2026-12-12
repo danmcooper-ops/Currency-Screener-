@@ -1,13 +1,13 @@
 {
- "run_date": "2026-10-30",
- "staged_at": "2026-10-30T00:40:41+00:00",
+ "run_date": "2026-10-22",
+ "staged_at": "2026-10-22T23:23:23+00:00",
  "report": "index.html",
  "results": "results.json",
  "count": 30,
  "provenance": {
   "schema_version": 1,
-  "run_date": "2026-10-30",
-  "generated_at": "2026-10-30T00:40:41+00:00",
+  "run_date": "2026-10-22",
+  "generated_at": "2026-10-22T23:23:23+00:00",
   "python": "3.11.17",
   "currencies": 30,
   "stale_slots": 0,
