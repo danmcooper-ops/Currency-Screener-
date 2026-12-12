@@ -135,18 +135,18 @@ scripts/    config (weights/thresholds), scoring (the GATES list),
 scheduled-tasks/daily-check/  the Mac mini's post-deploy check (runbook +
             wrapper)
 templates/  report.html + world_svg.js (Natural Earth 110m, public domain)
-tests/      147 offline tests + 10 live endpoint tests
+tests/      173 offline tests + 10 live endpoint tests
 ```
 
 ## Working on it
 
 ```bash
-python -m pytest -q                                    # 147 offline tests, <1s
+python -m pytest -q                                    # 173 offline tests, <1s
 python -m pytest -m live -q                            # 10 live endpoint tests
 python scripts/analyze_currencies.py                   # full run (~1 min warm)
 python scripts/analyze_currencies.py --no-macro        # skip World Bank
 python scripts/rescore_and_render.py output/results_<date>.json
-python scripts/backtest.py --results-dir output
+python scripts/backtest.py                             # measures ~/CurrencyScreener/history
 ```
 
 `rescore_and_render.py` is the iteration loop for gate and weight changes: it
@@ -258,10 +258,10 @@ turned back on); never run both.
 - **Not investment advice.** This ranks currencies on public macro data; it
   models no transaction costs, no position sizing and no execution.
 - **Rating thresholds are provisional.** They're set on the composite's
-  natural 0–100 scale, not calibrated against forward returns — that needs a
-  history of daily snapshots that doesn't exist yet. `backtest.py` is built
-  and reports honestly that it has nothing to measure until snapshots
-  accumulate.
+  natural 0–100 scale, not calibrated against forward returns. `backtest.py`
+  measures those from the daily check's history (on another machine, point
+  `--results-dir` at a checkout of `data/snapshots`), but that starts on
+  2026-10-15: a few overlapping weeks, not a basis for setting thresholds.
 - **The External pillar is 1–2 years stale by construction.** It's a solvency
   filter, not a timing signal. Stability's realized volatility is what moves
   quickly.

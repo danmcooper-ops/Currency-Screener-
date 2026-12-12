@@ -89,7 +89,7 @@ denominator. If you add an `applicable` predicate, it must tolerate a bare
 ## Testing
 
 ```bash
-python -m pytest -q          # 168 offline tests, no network, <1s
+python -m pytest -q          # 173 offline tests, no network, <1s
 python -m pytest -m live -q  # 10 tests against real endpoints
 ```
 
