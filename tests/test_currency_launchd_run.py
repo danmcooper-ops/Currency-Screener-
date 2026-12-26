@@ -53,3 +53,11 @@ def test_load_env_keeps_existing(tmp_path, monkeypatch):
     monkeypatch.delenv("BAR_X", raising=False)
     lr.load_env(str(f))
     assert os.environ["FOO_X"] == "keep" and os.environ["BAR_X"] == "2"
+
+
+def test_crash_still_sends_a_died_email(monkeypatch):
+    sent = []
+    monkeypatch.setattr(lr, "_main", lambda: 1 / 0)
+    monkeypatch.setattr(lr, "send", lambda subj, body, dry: sent.append((subj, body)) or 0)
+    assert lr.main() == 1
+    assert sent[0][0].endswith(": DIED") and "ZeroDivisionError" in sent[0][1]
