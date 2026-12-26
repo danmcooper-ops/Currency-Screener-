@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LIVE on the Mac mini since 2026-12-28: the daily currency check runs from
+  launchd, not the Claude app (the app task the-daily-currency-check is
+  disabled; never have both on). Weekdays 17:00 New York. launchd_run.py runs
+  mac_run.sh (which waits up to 110 min for the site and commits to
+  data/snapshots), then emails report.md as "Currency check <date>: <RESULT>".
+  Started through Homebrew's Python, not /bin/bash: launchd-started bash cannot
+  read the external LaCie drive. Install:
+    cp scheduled-tasks/daily-check/com.stockmodel.currencycheck.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.stockmodel.currencycheck.plist
+-->
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>Label</key>
+	<string>com.stockmodel.currencycheck</string>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/opt/homebrew/bin/python3</string>
+		<string>/Volumes/LaCie/Projects/Currency-Screener-/scheduled-tasks/daily-check/launchd_run.py</string>
+	</array>
+	<key>StandardErrorPath</key>
+	<string>/Users/dmcooper/Library/Logs/StockModel/currency_launchd.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/dmcooper/Library/Logs/StockModel/currency_launchd.log</string>
+	<key>StartCalendarInterval</key>
+	<array>
+		<dict>
+			<key>Hour</key>
+			<integer>17</integer>
+			<key>Minute</key>
+			<integer>0</integer>
+			<key>Weekday</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>Hour</key>
+			<integer>17</integer>
+			<key>Minute</key>
+			<integer>0</integer>
+			<key>Weekday</key>
+			<integer>2</integer>
+		</dict>
+		<dict>
+			<key>Hour</key>
+			<integer>17</integer>
+			<key>Minute</key>
+			<integer>0</integer>
+			<key>Weekday</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>Hour</key>
+			<integer>17</integer>
+			<key>Minute</key>
+			<integer>0</integer>
+			<key>Weekday</key>
+			<integer>4</integer>
+		</dict>
+		<dict>
+			<key>Hour</key>
+			<integer>17</integer>
+			<key>Minute</key>
+			<integer>0</integer>
+			<key>Weekday</key>
+			<integer>5</integer>
+		</dict>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Volumes/LaCie/Projects/Currency-Screener-</string>
+</dict>
+</plist>
