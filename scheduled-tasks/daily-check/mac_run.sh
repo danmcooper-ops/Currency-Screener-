@@ -26,6 +26,7 @@
 #
 # Usage:  scheduled-tasks/daily-check/mac_run.sh [check_site.py args]
 #         e.g. --wait-min 0 to check once without waiting.
+#         CURRENCY_NO_PUSH=1 commits nothing to data/snapshots (for a test).
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -116,7 +117,7 @@ echo "mac_run: check_site exited $rc; report $CURRENCY_CHECK_HOME/report.md"
 # Mirror history/ to the data/snapshots branch, the only copy off this Mac.
 # Its own commit via git plumbing; the checkout is still never touched. A
 # failed push is reported in report.md but does not change the check's result.
-archive_out="$("$PY3" "$REPO/scripts/archive_snapshots.py" 2>&1)"
+archive_out="$("$PY3" "$REPO/scripts/archive_snapshots.py" ${CURRENCY_NO_PUSH:+--no-push} 2>&1)"
 arc=$?
 echo "$archive_out" | tee -a "$LOG"
 { printf '\n## Archive\n'; echo "$archive_out" | sed 's/^archive: /- /'; } \
