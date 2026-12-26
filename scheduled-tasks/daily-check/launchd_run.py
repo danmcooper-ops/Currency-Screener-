@@ -186,6 +186,20 @@ def _wait_for_lock():
 
 
 def main():
+    try:
+        return _main()
+    except Exception:  # noqa: BLE001 - a crash must still end in an email
+        import traceback
+        tb = traceback.format_exc()
+        print(tb, flush=True)
+        today = f"{datetime.now(NY):%Y-%m-%d}"
+        text = (f"# Currency screener check — {today}\n\n**Result: DIED** — the launchd launcher "
+                f"crashed.\n\n## Traceback\n" + "".join(f"    {t}\n" for t in tb.splitlines()[-30:]))
+        send(f"Currency check {today}: DIED", render_html("DIED", text), os.environ.get("CURRENCY_DRY") == "1")
+        return 1
+
+
+def _main():
     dry = os.environ.get("CURRENCY_DRY") == "1"
     today = f"{datetime.now(NY):%Y-%m-%d}"
     env = dict(os.environ, PATH="/opt/homebrew/bin:" + os.environ.get("PATH", "/usr/bin:/bin"))
