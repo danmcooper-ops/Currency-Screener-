@@ -3,7 +3,8 @@
 <!--
   LIVE on the Mac mini since 2026-12-28: the daily currency check runs from
   launchd, not the Claude app (the app task the-daily-currency-check is
-  disabled; never have both on). Weekdays 17:00 New York. launchd_run.py runs
+  disabled; never have both on). Tue-Sat 06:00 New York, checking the build of
+  the day before (GitHub often starts it hours late). launchd_run.py runs
   mac_run.sh (which waits up to 110 min for the site and commits to
   data/snapshots), then emails report.md as "Currency check <date>: <RESULT>".
   Started through Homebrew's Python, not /bin/bash: launchd-started bash cannot
@@ -35,15 +36,7 @@
 	<array>
 		<dict>
 			<key>Hour</key>
-			<integer>17</integer>
-			<key>Minute</key>
-			<integer>0</integer>
-			<key>Weekday</key>
-			<integer>1</integer>
-		</dict>
-		<dict>
-			<key>Hour</key>
-			<integer>17</integer>
+			<integer>6</integer>
 			<key>Minute</key>
 			<integer>0</integer>
 			<key>Weekday</key>
@@ -51,7 +44,7 @@
 		</dict>
 		<dict>
 			<key>Hour</key>
-			<integer>17</integer>
+			<integer>6</integer>
 			<key>Minute</key>
 			<integer>0</integer>
 			<key>Weekday</key>
@@ -59,7 +52,7 @@
 		</dict>
 		<dict>
 			<key>Hour</key>
-			<integer>17</integer>
+			<integer>6</integer>
 			<key>Minute</key>
 			<integer>0</integer>
 			<key>Weekday</key>
@@ -67,11 +60,19 @@
 		</dict>
 		<dict>
 			<key>Hour</key>
-			<integer>17</integer>
+			<integer>6</integer>
 			<key>Minute</key>
 			<integer>0</integer>
 			<key>Weekday</key>
 			<integer>5</integer>
+		</dict>
+		<dict>
+			<key>Hour</key>
+			<integer>6</integer>
+			<key>Minute</key>
+			<integer>0</integer>
+			<key>Weekday</key>
+			<integer>6</integer>
 		</dict>
 	</array>
 	<key>WorkingDirectory</key>

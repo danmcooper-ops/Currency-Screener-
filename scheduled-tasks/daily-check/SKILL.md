@@ -1,15 +1,17 @@
 ---
 name: daily-currency-check
-description: Weekday check on the Mac mini — confirm today's GitHub Actions build of the currency screener reached the live site, and report what changed
+description: Tue–Sat morning check on the Mac mini — confirm the previous day's GitHub Actions build of the currency screener reached the live site, and report what changed
 ---
 
 > **Moved to launchd on 2026-12-28.** The check now runs from
-> `com.stockmodel.currencycheck` (weekdays 17:00 New York), which starts
+> `com.stockmodel.currencycheck` (Tue–Sat 06:00 New York, for the build of the
+> day before; weekdays 17:00 until 2026-12-29), which starts
 > `launchd_run.py`: it runs `mac_run.sh` and emails `report.md` with the
 > subject `Currency check <date>: <RESULT>` (a missing or stale `status.json`
 > is reported as `DIED` with the log tail). The Claude app task
 > `the-daily-currency-check` is disabled. The steps below remain the reference
-> for reading a run by hand. Log: `~/Library/Logs/StockModel/currency_launchd.log`.
+> for reading a run by hand; there, "today" means the day being checked (the
+> `<date>` in the subject), while the log file is named for the day it ran. Log: `~/Library/Logs/StockModel/currency_launchd.log`.
 
 You are running the daily currency screener check on the Mac mini. The
 Claude desktop app's scheduled task `the-daily-currency-check` (weekdays

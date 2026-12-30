@@ -168,7 +168,11 @@ def data_quality(manifest):
 
 
 def runs_today(runs, today):
-    """Scheduled workflow runs created on `today` (New York date)."""
+    """Scheduled workflow runs for `today`'s build: noon to noon, New York.
+
+    The crons fire at about 17:00, but GitHub can start them after midnight,
+    so a run created the next morning still belongs to `today`.
+    """
     out = []
     for r in runs or []:
         try:
@@ -176,7 +180,7 @@ def runs_today(runs, today):
                 r['created_at'].replace('Z', '+00:00')).astimezone(TZ)
         except (KeyError, ValueError, AttributeError):
             continue
-        if created.date().isoformat() == today:
+        if (created - timedelta(hours=12)).date().isoformat() == today:
             out.append(r)
     return out
 
@@ -370,7 +374,9 @@ def main(argv=None):
     ap.add_argument('--wait-min', type=float, default=110,
                     help='minutes to wait for today\'s build to land')
     ap.add_argument('--poll-min', type=float, default=10)
-    ap.add_argument('--today', help='YYYY-MM-DD (default: today in New York)')
+    ap.add_argument('--today', help='the day whose build to check, YYYY-MM-DD '
+                    '(default: today in New York; the 06:00 launchd job '
+                    'passes the day before)')
     args = ap.parse_args(argv)
 
     today = args.today or datetime.now(TZ).date().isoformat()
@@ -384,6 +390,8 @@ def main(argv=None):
     while True:
         if newest is None:  # retried each poll: an outage may clear
             newest, ecb_error = ecb_check()
+            if newest:  # a morning check may run after the next day's rates
+                newest = min(newest, today)
         m_status, manifest = get_json(site + 'manifest.json')
         site_date = (manifest or {}).get('run_date')
         if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(site_date)):
@@ -422,16 +430,16 @@ def main(argv=None):
         st = build_status(current, newest, today, runs)
         statuses.append(st)
         reasons.append({
-            'OK': 'today\'s build is live',
-            'SKIPPED': 'no build due: the ECB published nothing today and the '
-                       'site has its newest rates (%s)' % newest,
-            'FAILED': 'today\'s scheduled build failed and nothing is '
-                      'still running',
+            'OK': 'the build for %s is live' % today,
+            'SKIPPED': 'no build due: the ECB published nothing on %s and the '
+                       'site has its newest rates (%s)' % (today, newest),
+            'FAILED': 'the scheduled build for %s failed and nothing is '
+                      'still running' % today,
             'ECB-UNREACHABLE': 'cannot tell whether the site is current; it '
                                'shows %s (%s)' % (site_date, ecb_error),
             'LATE': 'site still shows %s, not %s, after waiting %g min (%s)' % (
                 site_date, newest, args.wait_min,
-                'no scheduled run started today yet' if not runs
+                'no scheduled run for %s has started yet' % today if not runs
                 else 'run queued, running, or skipped by the gate'),
         }[st])
 

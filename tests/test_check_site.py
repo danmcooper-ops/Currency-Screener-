@@ -116,6 +116,12 @@ def test_runs_today_uses_the_new_york_date():
     assert len(cs.runs_today(runs, '2026-10-15')) == 2
 
 
+def test_a_run_started_after_midnight_belongs_to_the_day_before():
+    late = [_run('2026-12-16T09:39:03Z')]   # 04:39 New York, 12-16
+    assert len(cs.runs_today(late, '2026-12-15')) == 1
+    assert cs.runs_today(late, '2026-12-16') == []
+
+
 FAILED_RUN = _run('x', conclusion='failure')
 D, PREV = '2026-12-11', '2026-12-10'
 
@@ -193,6 +199,10 @@ def test_a_build_that_landed_overnight_is_archived_by_the_next_check(
 def test_todays_build_is_ok_and_archived_under_its_date(check, tmp_path):
     assert check(D, (D, None))[:2] == (0, 'OK')
     assert (tmp_path / 'history' / D / 'results.json').is_file()
+
+
+def test_rates_newer_than_the_checked_day_do_not_make_it_late(check):
+    assert check(D, ('2026-12-14', None))[:2] == (0, 'OK')
 
 
 def test_worst_status_wins():

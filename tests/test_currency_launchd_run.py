@@ -1,6 +1,7 @@
 """The currency check's launchd launcher: outcome and email rendering."""
 import importlib.util
 import os
+from datetime import datetime
 
 _P = os.path.join(os.path.dirname(__file__), "..", "scheduled-tasks", "daily-check", "launchd_run.py")
 _spec = importlib.util.spec_from_file_location("currency_launchd_run", _P)
@@ -29,6 +30,12 @@ def test_outcome_stale_or_missing_status_is_died():
     assert res == "DIED"
     assert "dated 2026-12-24" in text and "    boom" in text
     assert lr.outcome("2026-12-28", None, "", "")[0] == "DIED"
+
+
+def test_check_day_is_yesterday_in_the_morning():
+    assert lr.check_day(datetime(2026, 12, 30, 6, 0)) == "2026-12-29"
+    assert lr.check_day(datetime(2027, 1, 1, 6, 0)) == "2026-12-31"
+    assert lr.check_day(datetime(2026, 12, 29, 17, 0)) == "2026-12-29"
 
 
 def test_render_html_lists_headings_bold_and_escaping():
