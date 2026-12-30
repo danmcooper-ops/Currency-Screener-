@@ -219,15 +219,15 @@ the daily schedule takes over.
 ### The daily check (Mac mini)
 
 Actions builds and deploys; a separate check confirms the build reached the
-site and reports what changed. It runs on the Mac mini from a Claude desktop
-app scheduled task (`the-daily-currency-check`, weekdays 18:55 New York)
-following `scheduled-tasks/daily-check/SKILL.md`, which launches
-`scheduled-tasks/daily-check/mac_run.sh` → `scripts/check_site.py`.
+site and reports what changed. It runs on the Mac mini from launchd
+(`com.stockmodel.currencycheck`, Tuesday to Saturday 06:00 New York), checking
+the build of the day before: `scheduled-tasks/daily-check/launchd_run.py` →
+`mac_run.sh` → `scripts/check_site.py`, then an email of the report.
 
 The check waits (up to 110 minutes) for `manifest.json` to show the newest
 rates the ECB has published, because GitHub starts the scheduled build hours
-late. If it never does, it says why: today's run failed, it is still late, or
-the ECB could not be reached. Only when the ECB published nothing today *and*
+late. If it never does, it says why: that day's run failed, it is still late, or
+the ECB could not be reached. Only when the ECB published nothing that day *and*
 the site has its newest rates is the day a correct skip. A build that lands
 after the check gives up is archived and reported by the next one.
 It derives the site URL from the git remote — the cloud routine it replaced
@@ -247,9 +247,9 @@ pushes with the Mac's existing GitHub credentials (`gh auth login`).
 
 Mac setup: clone to `/Volumes/LaCie/Projects/Currency-Screener-` (off iCloud) with a
 Python ≥ 3.11 installed; there are no dependencies to install. Dry run with
-`scheduled-tasks/daily-check/mac_run.sh --wait-min 0`, then create the app
-task with the prompt "Follow scheduled-tasks/daily-check/SKILL.md in
-/Volumes/LaCie/Projects/Currency-Screener-". Only after its first clean run, disable the
+`scheduled-tasks/daily-check/mac_run.sh --wait-min 0`, then install the
+launchd job with the commands in
+`scheduled-tasks/daily-check/com.stockmodel.currencycheck.plist`. Only after its first clean run, disable the
 cloud routine "Daily Currency Screener" (disable, not delete, so it can be
 turned back on); never run both.
 
